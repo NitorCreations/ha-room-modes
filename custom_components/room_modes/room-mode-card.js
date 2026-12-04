@@ -171,9 +171,8 @@ class RoomModeCard extends HTMLElement {
         return;
       }
 
-      if (!this._expanded) {
-        this._expand();
-      }
+      // A tap switches the room to this mode. Instructions open from the
+      // help button as a dialog; the card never expands over its neighbours.
       this._handleRun();
     });
 
