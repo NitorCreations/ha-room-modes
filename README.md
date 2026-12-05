@@ -367,6 +367,15 @@ music:
   browser_hash: spotify-browser                        # Default
 ```
 
+For views without a volume column, `custom:dj-music-card` shows the same block on
+its own; its config is the `music` block above:
+
+```yaml
+type: custom:dj-music-card
+speakers: media_player.kitchen_speakers
+mixer: media_player.lounge_dj_mixer_source
+```
+
 The card automatically:
 - Stretches its sliders to fill the height of the view, so rooms with few or many mode cards get the same slider
 - Injects CSS to create an asymmetric two-column layout in HA sections views

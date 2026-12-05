@@ -109,6 +109,10 @@ class TVControlCard extends HTMLElement {
       });
     }
 
+    this._appendStyles();
+  }
+
+  _appendStyles() {
     const style = document.createElement("style");
     style.textContent = `
       .tv-control-card {
@@ -338,6 +342,16 @@ class TVControlCard extends HTMLElement {
       .music-block.is-off .music-label { color: rgba(235, 237, 242, 0.5); }
       .music-block.is-off .music-now { opacity: 0.55; }
       .music-block.is-off .music-art { filter: grayscale(1); background-color: rgba(255, 255, 255, 0.08); color: inherit; }
+      .dj-music-card .music-block {
+        border-top: none;
+        padding-top: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 6px 16px;
+      }
+      .dj-music-card .music-label { grid-column: 1 / -1; }
+      .dj-music-card .music-actions { min-width: 180px; }
     `;
     this._card.appendChild(style);
   }
@@ -429,11 +443,15 @@ class TVControlCard extends HTMLElement {
       : (routed ? "DJ mixer is off" : (playing ? `Playing in ${m.playing_in}` : ""));
     const art = playing ? player.attributes.entity_picture : null;
     const canPlayHere = !routed && !!speakers;
-    const key = [listening, title, sub, art, canPlayHere].join("|");
+    // help-dialog-card may load after this card; redraw once it is defined.
+    const hasHelp = !!customElements.get("help-dialog-card");
+    const key = [listening, title, sub, art, canPlayHere, hasHelp].join("|");
     if (key === this._musicKey) return;
     this._musicKey = key;
-
-    const hasHelp = !!customElements.get("help-dialog-card");
+    if (!hasHelp && !this._helpPending) {
+      this._helpPending = true;
+      customElements.whenDefined("help-dialog-card").then(() => this._renderMusic());
+    }
     this._music.classList.toggle("is-off", !listening);
     this._music.innerHTML = `
       <div class="music-label"><ha-icon icon="mdi:spotify"></ha-icon>DJ music</div>
@@ -544,3 +562,40 @@ class TVControlCard extends HTMLElement {
 }
 
 customElements.define("tv-control-card", TVControlCard);
+
+// The DJ music block on its own, for views without a volume column.
+// Its config is the tv-control-card `music` block.
+class DJMusicCard extends TVControlCard {
+  setConfig(config) {
+    if (!config.speakers) {
+      throw new Error("You need to define speakers");
+    }
+    this._config = { music: config };
+  }
+
+  connectedCallback() {}
+
+  getCardSize() {
+    return 2;
+  }
+
+  _renderBase() {
+    this.innerHTML = `
+      <ha-card class="tv-control-card dj-music-card">
+        <div class="tv-control-shell"><div class="music-block"></div></div>
+      </ha-card>`;
+    this._card = this.querySelector("ha-card");
+    this._music = this.querySelector(".music-block");
+    this._music.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (btn) this._handleMusicAction(btn.dataset.action);
+    });
+    this._appendStyles();
+  }
+
+  _updateState() {
+    this._renderMusic();
+  }
+}
+
+customElements.define("dj-music-card", DJMusicCard);
