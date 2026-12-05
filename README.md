@@ -339,6 +339,7 @@ sliders:
 | `tv_off_label` | No | `TV Off` | Button label |
 | `section_columns` | No | `5fr 1fr` | CSS grid template for the sections layout |
 | `sliders` | Yes | | Array of volume sliders (at least one) |
+| `music` | No | | Shows a DJ music block under the sliders (see below) |
 
 Each slider entry:
 
@@ -346,6 +347,24 @@ Each slider entry:
 |--------|----------|-------------|
 | `entity` | Yes | Media player entity with `volume_level` attribute |
 | `label` | No | Slider label (default: "Volume") |
+
+The `music` block shows what a shared Spotify player is playing when the room's
+speakers are on the DJ source, with **Add** (opens the
+[Spotify Browser Card](https://github.com/BWilky/HA-Spotify-Browser) overlay, which
+the dashboard must configure with a `spotify_browser:` key) and **?** (opens the
+help text in a modal through `help-dialog-card`). When the speakers are on another
+source the block dims and offers **Play here**, which selects the DJ source.
+
+```yaml
+music:
+  speakers: media_player.spa_lounge_speakers           # Required
+  source: Lounge                                       # Default: speaker source that carries the DJ music
+  mixer: media_player.lounge_dj_mixer_source           # Optional: block counts as off when this is off or muted
+  entity: media_player.spotifyplus_nitor_toimisto      # Default
+  playing_in: Lounge                                   # Default: where the music plays when not here
+  help_source: dj-spotify/help                         # Default: dashboard/view whose markdown card is the help text
+  browser_hash: spotify-browser                        # Default
+```
 
 The card automatically:
 - Stretches its sliders to fill the height of the view, so rooms with few or many mode cards get the same slider

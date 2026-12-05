@@ -71,6 +71,7 @@ class TVControlCard extends HTMLElement {
               </div>
             `).join("")}
           </div>
+          ${this._config.music ? `<div class="music-block"></div>` : ""}
         </div>
       </ha-card>
     `;
@@ -82,6 +83,15 @@ class TVControlCard extends HTMLElement {
     const tvOffBtn = this.querySelector(".tv-off-btn");
     if (tvOffBtn) {
       tvOffBtn.addEventListener("click", () => this._handleTvOff());
+    }
+
+    // DJ music block: one listener for its buttons, which it re-renders.
+    this._music = this.querySelector(".music-block");
+    if (this._music) {
+      this._music.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-action]");
+        if (btn) this._handleMusicAction(btn.dataset.action);
+      });
     }
 
     // Slider inputs
@@ -251,6 +261,83 @@ class TVControlCard extends HTMLElement {
         letter-spacing: 0.04em;
         font-family: var(--primary-font-family);
       }
+      .music-block {
+        width: 100%;
+        box-sizing: border-box;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        padding-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-family: var(--primary-font-family);
+        color: rgba(235, 237, 242, 0.92);
+      }
+      .music-label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #1db954;
+      }
+      .music-label ha-icon { --mdc-icon-size: 12px; }
+      .music-now { display: flex; gap: 8px; align-items: center; min-width: 0; }
+      .music-art {
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+        border-radius: 8px;
+        background: rgba(29, 185, 84, 0.2) center / cover;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #1db954;
+      }
+      .music-text { min-width: 0; }
+      .music-title, .music-sub {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .music-title {
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.25;
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+      .music-sub { font-size: 11px; opacity: 0.6; }
+      .music-actions { display: flex; gap: 6px; }
+      .music-actions:empty { display: none; }
+      .music-btn {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 9px 10px;
+        border-radius: 12px;
+        border: 1px solid rgba(29, 185, 84, 0.4);
+        background: rgba(29, 185, 84, 0.16);
+        color: #8ee8ad;
+        font: 600 13px var(--primary-font-family);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .music-btn ha-icon { --mdc-icon-size: 18px; }
+      .music-help, .music-here {
+        border-color: rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.06);
+        color: rgba(235, 237, 242, 0.8);
+      }
+      .music-help { flex: 0 0 40px; padding: 9px 0; }
+      .music-block.is-off .music-label { color: rgba(235, 237, 242, 0.5); }
+      .music-block.is-off .music-now { opacity: 0.55; }
+      .music-block.is-off .music-art { filter: grayscale(1); background-color: rgba(255, 255, 255, 0.08); color: inherit; }
     `;
     this._card.appendChild(style);
   }
@@ -307,6 +394,91 @@ class TVControlCard extends HTMLElement {
       this._sliders[i].value = pct;
       this._fills[i].style.height = `${pct}%`;
       this._values[i].textContent = `${pct}%`;
+    }
+    this._renderMusic();
+  }
+
+  _musicConfig() {
+    return {
+      entity: "media_player.spotifyplus_nitor_toimisto",
+      source: "Lounge",
+      playing_in: "Lounge",
+      help_source: "dj-spotify/help",
+      browser_hash: "spotify-browser",
+      ...this._config.music,
+    };
+  }
+
+  _renderMusic() {
+    // The room hears the DJ music when its speakers take the DJ bus (source
+    // "Lounge") and the DJ mixer feeds that bus. Otherwise the block dims and
+    // offers to route the music here.
+    if (!this._music) return;
+    const m = this._musicConfig();
+    const st = (id) => (id ? this._hass.states[id] : undefined);
+    const speakers = st(m.speakers);
+    const mixer = st(m.mixer);
+    const player = st(m.entity);
+    const mixerLive = !mixer || (mixer.state === "on" && !mixer.attributes.is_volume_muted);
+    const routed = !!speakers && speakers.state === "on" && speakers.attributes.source === m.source;
+    const listening = routed && mixerLive;
+    const playing = player && player.state === "playing";
+    const title = playing ? player.attributes.media_title || "" : "Nothing playing";
+    const sub = listening
+      ? (playing ? player.attributes.media_artist || "" : "")
+      : (routed ? "DJ mixer is off" : (playing ? `Playing in ${m.playing_in}` : ""));
+    const art = playing ? player.attributes.entity_picture : null;
+    const canPlayHere = !routed && !!speakers;
+    const key = [listening, title, sub, art, canPlayHere].join("|");
+    if (key === this._musicKey) return;
+    this._musicKey = key;
+
+    const hasHelp = !!customElements.get("help-dialog-card");
+    this._music.classList.toggle("is-off", !listening);
+    this._music.innerHTML = `
+      <div class="music-label"><ha-icon icon="mdi:spotify"></ha-icon>DJ music</div>
+      <div class="music-now">
+        <div class="music-art">${art ? "" : `<ha-icon icon="mdi:music"></ha-icon>`}</div>
+        <div class="music-text"><div class="music-title"></div><div class="music-sub"></div></div>
+      </div>
+      <div class="music-actions">
+        ${listening ? `
+          <button type="button" class="music-btn" data-action="add"><ha-icon icon="mdi:playlist-plus"></ha-icon>Add</button>
+          ${hasHelp ? `<button type="button" class="music-btn music-help" data-action="help" aria-label="How to queue"><ha-icon icon="mdi:help-circle-outline"></ha-icon></button>` : ""}
+        ` : canPlayHere ? `
+          <button type="button" class="music-btn music-here" data-action="here"><ha-icon icon="mdi:speaker-play"></ha-icon>Play here</button>
+        ` : ""}
+      </div>`;
+    if (art) this._music.querySelector(".music-art").style.backgroundImage = `url("${art}")`;
+    this._music.querySelector(".music-title").textContent = title;
+    this._music.querySelector(".music-sub").textContent = sub;
+
+    // The block's height changes with its state; refit the sliders around it.
+    this._lastTrackHeight = null;
+    if (this._applyHeight) requestAnimationFrame(() => this._applyHeight());
+  }
+
+  _handleMusicAction(action) {
+    const m = this._musicConfig();
+    if (action === "add") {
+      // The Spotify Browser overlay opens on its hash, on top of this view.
+      history.pushState(null, "", `${location.pathname}${location.search}#${m.browser_hash}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    } else if (action === "help") {
+      if (!this._help) {
+        this._help = document.createElement("help-dialog-card");
+        this._help.setConfig({ label: "Queue", title: "How to queue", source: m.help_source });
+        // Only its dialog is used; the top layer shows it despite the clip.
+        this._help.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+        this._card.appendChild(this._help);
+      }
+      this._help.hass = this._hass;
+      this._help._open();
+    } else if (action === "here" && m.speakers) {
+      this._hass.callService("media_player", "select_source", {
+        entity_id: m.speakers,
+        source: m.source,
+      });
     }
   }
 
