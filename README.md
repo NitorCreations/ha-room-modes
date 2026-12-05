@@ -20,7 +20,8 @@ Includes a companion Lovelace card (`room-mode-card`) for one-tap mode activatio
 1. Copy `custom_components/room_modes/` to your `config/custom_components/` directory
 2. Copy `custom_components/room_modes/room-mode-card.js` to your `config/www/` directory
 3. Copy `custom_components/room_modes/tv-control-card.js` to your `config/www/` directory
-4. Restart Home Assistant
+4. Copy `custom_components/room_modes/help-dialog-card.js` to your `config/www/` directory
+5. Restart Home Assistant
 
 ## Configuration
 
@@ -370,6 +371,28 @@ The card automatically:
 - Stretches its sliders to fill the height of the view, so rooms with few or many mode cards get the same slider
 - Injects CSS to create an asymmetric two-column layout in HA sections views
 - Adapts slider width based on the number of sliders (1, 2, or 3)
+
+## Help Dialog Card
+
+The `help-dialog-card` is a chip-sized button that opens help text in a modal,
+styled like the room mode card's help dialog. The text comes from the first
+markdown card of a dashboard view, so one view holds the wording for every
+dashboard. `tv-control-card` uses it for the DJ music **?** button.
+
+```yaml
+resources:
+  - url: /local/help-dialog-card.js
+    type: module
+```
+
+```yaml
+type: custom:help-dialog-card
+label: Queue                    # Default: Help
+title: How to queue             # Default: the label
+icon: mdi:help-circle-outline   # Default
+source: dj-spotify/help         # dashboard/view with a markdown card
+content: "Fallback markdown"    # Used when source is missing or unreadable
+```
 
 ## License
 
