@@ -348,7 +348,7 @@ Each slider entry:
 | `label` | No | Slider label (default: "Volume") |
 
 The card automatically:
-- Matches its slider height to the sibling section (room mode cards grid)
+- Stretches its sliders to fill the height of the view, so rooms with few or many mode cards get the same slider
 - Injects CSS to create an asymmetric two-column layout in HA sections views
 - Adapts slider width based on the number of sliders (1, 2, or 3)
 

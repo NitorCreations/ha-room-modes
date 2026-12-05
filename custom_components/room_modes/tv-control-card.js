@@ -22,12 +22,13 @@ class TVControlCard extends HTMLElement {
       if (!this._sectionStylesInjected) {
         this._injectSectionStyles();
       }
-      this._matchSiblingHeight();
+      this._fillAvailableHeight();
     });
   }
 
   set hass(hass) {
     this._hass = hass;
+    if (this._applyHeight) this._applyHeight();
     if (!this._card) {
       this._renderBase();
     }
@@ -254,37 +255,42 @@ class TVControlCard extends HTMLElement {
     this._card.appendChild(style);
   }
 
-  _matchSiblingHeight() {
-    // Find the sibling section (room modes grid) and match our height to it
+  _fillAvailableHeight() {
+    // The volume column fills the height of the view rather than matching the
+    // room mode grid beside it. Matching the grid made the sliders as tall as
+    // however many mode cards a room happened to have, so a room with two
+    // modes got a stub of a slider and a room with six got a long one.
     if (!this._sliderTracks || !this._sliderTracks.length) return;
-    let el = this;
-    for (let i = 0; i < 20; i++) {
-      el = el.parentElement || el.getRootNode()?.host;
-      if (!el) break;
-      if (el.classList?.contains("section")) {
-        // Found our section wrapper — find sibling section
-        const sibling = el.previousElementSibling || el.nextElementSibling;
-        if (sibling && sibling.classList.contains("section")) {
-          const setHeight = () => {
-            const targetHeight = sibling.getBoundingClientRect().height;
-            const cardHeight = this._card.getBoundingClientRect().height;
-            const trackHeight = this._sliderTracks[0].getBoundingClientRect().height;
-            const nonSlider = cardHeight - trackHeight;
-            const h = `${Math.max(120, targetHeight - nonSlider)}px`;
-            for (const track of this._sliderTracks) {
-              track.style.height = h;
-            }
-          };
-          setHeight();
 
-          // Watch for resize changes
-          if (!this._resizeObserver) {
-            this._resizeObserver = new ResizeObserver(() => setHeight());
-            this._resizeObserver.observe(sibling);
-          }
-        }
-        break;
+    const BOTTOM_MARGIN = 16;
+
+    this._applyHeight = () => {
+      if (!this._card || !this._sliderTracks.length) return;
+      const cardRect = this._card.getBoundingClientRect();
+      if (!cardRect.height) return; // not laid out yet
+      const trackHeight = this._sliderTracks[0].getBoundingClientRect().height;
+      const nonSlider = cardRect.height - trackHeight;
+      const available = window.innerHeight - cardRect.top - BOTTOM_MARGIN;
+      const target = Math.max(120, Math.round(available - nonSlider));
+      const h = `${target}px`;
+      // Guard against re-applying the same value: setting it unconditionally on
+      // every hass update would thrash layout.
+      if (this._lastTrackHeight === h) return;
+      this._lastTrackHeight = h;
+      for (const track of this._sliderTracks) {
+        track.style.height = h;
       }
+    };
+
+    this._applyHeight();
+
+    if (!this._onViewportChange) {
+      this._onViewportChange = () => {
+        this._lastTrackHeight = null; // force recompute
+        this._applyHeight();
+      };
+      window.addEventListener("resize", this._onViewportChange);
+      window.addEventListener("orientationchange", this._onViewportChange);
     }
   }
 
@@ -357,9 +363,10 @@ class TVControlCard extends HTMLElement {
   }
 
   disconnectedCallback() {
-    if (this._resizeObserver) {
-      this._resizeObserver.disconnect();
-      this._resizeObserver = null;
+    if (this._onViewportChange) {
+      window.removeEventListener("resize", this._onViewportChange);
+      window.removeEventListener("orientationchange", this._onViewportChange);
+      this._onViewportChange = null;
     }
   }
 }
